@@ -1,0 +1,84 @@
+name: Build Release
+
+on:
+  # 手动触发
+  workflow_dispatch:
+  # 推送 tag 时自动触发
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/requirements.txt
+
+      - name: Build with PyInstaller
+        run: |
+          cd app
+          python build.py
+
+      - name: Upload artifact (Windows)
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 修改率计算工具-Windows
+          path: app/dist/修改率计算工具.exe
+
+      - name: Upload artifact (macOS)
+        if: matrix.platform == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 修改率计算工具-macOS
+          path: app/dist/修改率计算工具.app
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: 修改率计算工具-Windows
+          path: ./release/
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: 修改率计算工具-macOS
+          path: ./release-mac/
+
+      - name: Create macOS zip
+        run: |
+          cd release-mac
+          zip -r ../release/修改率计算工具-macOS.zip 修改率计算工具.app
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ./release/修改率计算工具.exe
+            ./release/修改率计算工具-macOS.zip
